@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Adventure Quest</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="game">
+    <h1>Adventure Quest</h1>
+    <p class="instructions">
+      Move: <kbd>Arrow Keys</kbd> or <kbd>WASD</kbd>
+      <span>Talk: <kbd>E</kbd> or <kbd>Space</kbd></span>
+    </p>
+
+    <canvas
+      id="game"
+      width="640"
+      height="448"
+      tabindex="0"
+      aria-label="Adventure Quest game. Move with the arrow keys or WASD, talk with E or Space."
+    ></canvas>
+
+    <section class="hud" aria-live="polite">
+      <p id="quest">Relics: 0 / 3</p>
+      <p id="message">Find the three relics and watch out for enemies!</p>
+    </section>
+    <p class="restart-hint">Press <kbd>R</kbd> to restart.</p>
+  </main>
+</body>
+</html>
