@@ -1,0 +1,275 @@
+const canvas = document.querySelector("#game");
+const ctx = canvas.getContext("2d");
+const questText = document.querySelector("#quest");
+const messageText = document.querySelector("#message");
+
+const TILE = 32;
+const COLS = canvas.width / TILE;
+const ROWS = canvas.height / TILE;
+
+const wallPositions = [
+  [6, 2], [6, 3], [6, 4], [6, 5],
+  [11, 7], [11, 8], [11, 9], [11, 10],
+  [15, 2], [15, 3], [15, 4],
+];
+
+let walls;
+let player;
+let npcs;
+let enemies;
+let relics;
+let gameState;
+let lastEnemyMove;
+
+function resetGame() {
+  walls = new Set();
+
+  // Add boundary walls.
+  for (let x = 0; x < COLS; x++) {
+    walls.add(`${x},0`);
+    walls.add(`${x},${ROWS - 1}`);
+  }
+  for (let y = 0; y < ROWS; y++) {
+    walls.add(`0,${y}`);
+    walls.add(`${COLS - 1},${y}`);
+  }
+
+  for (const [x, y] of wallPositions) {
+    walls.add(`${x},${y}`);
+  }
+
+  player = { x: 1, y: 1 };
+  npcs = [
+    { x: 3, y: 2, name: "Elder", line: "The relics are hidden across the land. Find all three!" },
+    { x: 17, y: 10, name: "Ranger", line: "Keep moving—the enemies are closing in!" },
+  ];
+  enemies = [
+    { x: 10, y: 4 },
+    { x: 14, y: 9 },
+    { x: 7, y: 10 },
+  ];
+  relics = [
+    { x: 4, y: 11 },
+    { x: 12, y: 2 },
+    { x: 18, y: 11 },
+  ];
+  gameState = "playing";
+  lastEnemyMove = 0;
+
+  questText.textContent = "Relics: 0 / 3";
+  messageText.textContent = "Find the three relics and watch out for enemies!";
+  draw();
+}
+
+function isWall(x, y) {
+  return walls.has(`${x},${y}`);
+}
+
+function isNpc(x, y) {
+  return npcs.some((npc) => npc.x === x && npc.y === y);
+}
+
+function movePlayer(dx, dy) {
+  if (gameState !== "playing") return;
+
+  const nextX = player.x + dx;
+  const nextY = player.y + dy;
+
+  if (isWall(nextX, nextY) || isNpc(nextX, nextY)) return;
+
+  if (enemies.some((enemy) => enemy.x === nextX && enemy.y === nextY)) {
+    finishGame(false);
+    return;
+  }
+
+  player.x = nextX;
+  player.y = nextY;
+
+  const relicIndex = relics.findIndex(
+    (relic) => relic.x === player.x && relic.y === player.y
+  );
+
+  if (relicIndex !== -1) {
+    relics.splice(relicIndex, 1);
+    const collected = 3 - relics.length;
+    questText.textContent = `Relics: ${collected} / 3`;
+
+    if (relics.length === 0) {
+      finishGame(true);
+    } else {
+      messageText.textContent = "You found a relic! Keep looking.";
+    }
+  }
+
+  draw();
+}
+
+function talkToNpc() {
+  if (gameState !== "playing") return;
+
+  const npc = npcs.find(
+    (person) => Math.abs(person.x - player.x) + Math.abs(person.y - player.y) === 1
+  );
+
+  messageText.textContent = npc
+    ? `${npc.name}: "${npc.line}"`
+    : "There is no one nearby to talk to.";
+
+  draw();
+}
+
+function moveEnemies() {
+  for (const enemy of enemies) {
+    const options = [
+      { x: enemy.x + 1, y: enemy.y },
+      { x: enemy.x - 1, y: enemy.y },
+      { x: enemy.x, y: enemy.y + 1 },
+      { x: enemy.x, y: enemy.y - 1 },
+    ];
+
+    options.sort((a, b) => {
+      const distanceA = Math.abs(a.x - player.x) + Math.abs(a.y - player.y);
+      const distanceB = Math.abs(b.x - player.x) + Math.abs(b.y - player.y);
+      return distanceA - distanceB;
+    });
+
+    const next = options.find((position) =>
+      !isWall(position.x, position.y) &&
+      !isNpc(position.x, position.y) &&
+      !enemies.some(
+        (other) => other !== enemy && other.x === position.x && other.y === position.y
+      )
+    );
+
+    if (!next) continue;
+
+    if (next.x === player.x && next.y === player.y) {
+      finishGame(false);
+      return;
+    }
+
+    enemy.x = next.x;
+    enemy.y = next.y;
+  }
+}
+
+function finishGame(won) {
+  gameState = won ? "won" : "lost";
+  messageText.textContent = won
+    ? "You found every relic and won the quest! Press R to play again."
+    : "An enemy caught you! Press R to try again.";
+  draw();
+}
+
+function drawTile(x, y, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+}
+
+function drawCharacter(x, y, color, label) {
+  const centerX = x * TILE + TILE / 2;
+  const centerY = y * TILE + TILE / 2;
+
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, 11, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#18231b";
+  ctx.font = "bold 12px system-ui";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, centerX, centerY + 1);
+}
+
+function draw() {
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      drawTile(x, y, (x + y) % 2 === 0 ? "#78a95d" : "#71a256");
+
+      if (isWall(x, y)) {
+        drawTile(x, y, "#52664a");
+        ctx.fillStyle = "#71845c";
+        ctx.fillRect(x * TILE + 4, y * TILE + 5, TILE - 8, 6);
+      }
+    }
+  }
+
+  for (const relic of relics) {
+    ctx.fillStyle = "#f4d15d";
+    ctx.beginPath();
+    ctx.arc(relic.x * TILE + 16, relic.y * TILE + 16, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#fff1a6";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  for (const npc of npcs) {
+    drawCharacter(npc.x, npc.y, "#75d4cf", "N");
+  }
+
+  for (const enemy of enemies) {
+    drawCharacter(enemy.x, enemy.y, "#df6557", "!");
+  }
+
+  drawCharacter(player.x, player.y, "#537dff", "P");
+
+  if (gameState !== "playing") {
+    ctx.fillStyle = "rgba(10, 20, 14, 0.62)";
+    ctx.fillRect(0, canvas.height / 2 - 36, canvas.width, 72);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 28px system-ui";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(gameState === "won" ? "QUEST COMPLETE!" : "GAME OVER", canvas.width / 2, canvas.height / 2);
+  }
+}
+
+window.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+  const movementKeys = ["arrowup", "arrowdown", "arrowleft", "arrowright"];
+
+  if (movementKeys.includes(key)) {
+    event.preventDefault();
+  }
+
+  if (key === "r") {
+    resetGame();
+    return;
+  }
+
+  if (key === "e" || key === " ") {
+    event.preventDefault();
+    talkToNpc();
+    return;
+  }
+
+  const moves = {
+    arrowup: [0, -1],
+    w: [0, -1],
+    arrowdown: [0, 1],
+    s: [0, 1],
+    arrowleft: [-1, 0],
+    a: [-1, 0],
+    arrowright: [1, 0],
+    d: [1, 0],
+  };
+
+  if (moves[key]) {
+    movePlayer(...moves[key]);
+  }
+});
+
+function gameLoop(timestamp) {
+  if (gameState === "playing" && timestamp - lastEnemyMove > 650) {
+    lastEnemyMove = timestamp;
+    moveEnemies();
+    draw();
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+resetGame();
+requestAnimationFrame(gameLoop);
